@@ -30,7 +30,6 @@ def calculate_risk(x: RiskInput) -> dict:
     if stop_distance == 0:
         raise ValueError("entry_price and stop_price must differ")
 
-    # Directional sanity check: stop must be adverse to the position.
     if x.side == "long" and x.stop_price >= x.entry_price:
         raise ValueError("long stop_price must be below entry_price")
     if x.side == "short" and x.stop_price <= x.entry_price:
@@ -44,15 +43,13 @@ def calculate_risk(x: RiskInput) -> dict:
 
     target = x.target_adverse_move_pct
     extra_margin = None
+    target_loss = None
     if target is not None:
         if not 0 < target < 100:
             raise ValueError("target_adverse_move_pct must be in (0, 100)")
-        adverse_loss = notional * target / 100.0
-        extra_margin = max(0.0, adverse_loss - x.equity_usdt + initial_margin)
+        target_loss = notional * target / 100.0
+        extra_margin = max(0.0, target_loss - x.equity_usdt)
 
-    # Generic isolated-margin liquidation estimate. This is intentionally
-    # labeled an estimate because exchanges use instrument-specific MMR,
-    # fees, funding, and liquidation-price formulas.
     generic_liq_buffer_pct = 100.0 / x.leverage
     if x.side == "long":
         estimated_liq_price = x.entry_price * (1 - generic_liq_buffer_pct / 100.0)
@@ -68,5 +65,6 @@ def calculate_risk(x: RiskInput) -> dict:
         "stop_distance_pct": round(stop_distance_pct, 8),
         "estimated_liquidation_price": round(estimated_liq_price, 8),
         "liquidation_estimate_warning": "Generic estimate only; exchange-specific MMR, fees and funding are not included.",
+        "target_adverse_move_loss_usdt": None if target_loss is None else round(target_loss, 8),
         "extra_margin_for_target_move_usdt": None if extra_margin is None else round(extra_margin, 8),
     }
